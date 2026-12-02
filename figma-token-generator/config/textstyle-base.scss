@@ -1,0 +1,31 @@
+@use "imx-easy-mixins/scss" as easy;
+@use "mixins" as mixins;
+
+@function _font-generic($weight, $style, $size, $lineHeight, $fontFamily) {
+  @return #{$weight} #{$style} #{$size} / #{$lineHeight} #{$fontFamily};
+}
+
+@function font-text($weight, $style, $size, $lineHeight) {
+  @return _font-generic($weight, $style, $size, $lineHeight, var(--font-text));
+}
+
+@function font-display($weight, $style, $size, $lineHeight) {
+  @return _font-generic($weight, $style, $size, $lineHeight, var(--font-display));
+}
+
+@function font-icomoon($size, $lineHeight) {
+  @return _font-generic(400, normal, $size, $lineHeight, 'icomoon');
+}
+
+@mixin font-text($weight, $style, $size, $lineHeight) {
+  font: font-text($weight, $style, $size, $lineHeight);
+}
+
+@mixin font-display($weight, $style, $size, $lineHeight) {
+  @include mixins.isInSite-blacklist(saalfelden-leogang) {
+    font: font-display($weight, $style, $size, $lineHeight);
+  }
+  @include mixins.isInSite-whitelist(saalfelden-leogang) {
+    font: font-display(400, normal, $size, $lineHeight);
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "figma-token-generator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generiert CSS Custom Properties (Brand-Layer + Layout-Layer) aus Figma Design-Tokens. Siehe wiki/frontend/tokens-pipeline.md fuer die Architektur-Spezifikation.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "fetch": "node bin/fetch.js",
+    "generate": "node bin/generate.js",
+    "generate:layout": "node bin/generate-layout.js",
+    "generate:textstyles": "node bin/generate-textstyles.js",
+    "all": "node bin/fetch.js && node bin/generate.js && node bin/generate-layout.js && node bin/generate-textstyles.js"
+  }
+}
