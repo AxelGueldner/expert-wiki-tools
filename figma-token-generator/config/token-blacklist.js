@@ -17,5 +17,14 @@ module.exports = [
   // h-grid ist eine reine Figma-Positionierungshilfe fuer die horizontalen
   // Grid-Spaltenbreiten - im Frontend wird das Grid direkt ueber das
   // CSS-Gridsystem umgesetzt, nicht ueber eigene Tokens je Spaltenbreite.
+  //
+  // Zwei Muster, weil die Namensstruktur umgestellt wird: "gap/h-grid/*" ist
+  // die alte Form (h-grid als Property, Pfad endet auf der Stufe), "h-grid/*"
+  // die neue gemaess Namensstandard (h-grid als Familie, Pfad endet auf einem
+  // Glossar-Property, z.B. "h-grid/full/width"). Beide stehen hier, damit die
+  // Umbenennung in Figma keinen abgestimmten Stichtag braucht - solange noch
+  // nicht alle Marken umgestellt sind, greifen beide. Das alte Muster kann
+  // entfallen, sobald keine Marke mehr die Form "gap/h-grid/*" fuehrt.
   "gap/h-grid/*",
+  "h-grid/*",
 ];

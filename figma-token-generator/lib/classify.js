@@ -14,7 +14,7 @@
 
 const RATIO_MARKERS = ["lineheight"];
 const TYPO_MARKERS = ["fontsize", "/typo/"];
-const DIMENSION_MARKERS = ["gap", "padding", "margin", "/dimension/"];
+const DIMENSION_MARKERS = ["gap", "padding", "margin", "width", "/dimension/"];
 
 function classifySizeToken(path) {
   const lower = `/${path.toLowerCase()}/`;
