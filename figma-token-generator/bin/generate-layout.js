@@ -14,7 +14,7 @@
  * config/brands.js hinterlegten Marken ein, nicht mehr nur der Source-of-
  * Truth-Marke (siehe config/brands.js -> layout). Grund: einzelne Marken
  * fuehren zusaetzliche, nur dort existierende color/map-Tokens (z.B. die
- * zweifarbige Headline `default/h1` bei Saalfelden Leogang) - mit nur einer
+ * zweifarbige Headline `default/h1` in nur einer Marke) - mit nur einer
  * Marke als Quelle wurden diese zuvor stillschweigend aus dem Layout-Layer
  * ausgeschlossen (size/map bleibt weiterhin bei der Source-of-Truth-Marke,
  * siehe buildMergedColorMapIndex() in lib/layout-writer.js fuer den Grund).
@@ -22,7 +22,7 @@
  * Usage:
  *   node bin/generate-layout.js
  *   node bin/generate-layout.js --out ./CSSCustomProps.scss
- *   node bin/generate-layout.js --in-hol ./raw/hol.json --in-fieberbrunn ./raw/fieberbrunn.json ...
+ *   node bin/generate-layout.js --in-<marke-a> ./raw/<marke-a>.json --in-<marke-b> ./raw/<marke-b>.json ...
  */
 
 const fs = require("fs");

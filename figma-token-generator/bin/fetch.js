@@ -14,8 +14,8 @@
  * dieses Skript (fetch.js) wird dann uebersprungen.
  *
  * Usage:
- *   FIGMA_ACCESS_TOKEN=xxx node bin/fetch.js --brand hol
- *   FIGMA_ACCESS_TOKEN=xxx node bin/fetch.js --brand hol --out ./raw/hol.json
+ *   FIGMA_ACCESS_TOKEN=xxx node bin/fetch.js --brand <marke>
+ *   FIGMA_ACCESS_TOKEN=xxx node bin/fetch.js --brand <marke> --out ./raw/<marke>.json
  */
 
 const fs = require("fs");

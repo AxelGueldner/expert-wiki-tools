@@ -2,7 +2,7 @@
 
 Generiert CSS Custom Properties (Brand-Layer + Layout-Layer) aus Figma
 Design-Tokens. Vollstaendige Architektur-Spezifikation:
-`frontend-wiki/tokens-pipeline.md` im HoL-Wiki (dieses Tool ist die
+`frontend-wiki/tokens-pipeline.md` im Projekt-Wiki (dieses Tool ist die
 Referenzimplementierung dazu).
 
 **Kopieren:** Dieser gesamte Ordner ist so gebaut, dass er 1:1 in ein
@@ -21,19 +21,19 @@ Personal Access Token mit `file_variables:read`-Scope:
 
 ```bash
 export FIGMA_ACCESS_TOKEN=figd_xxx
-npm run fetch -- --brand hol
-npm run generate -- --brand hol
+npm run fetch -- --brand <marke-a>
+npm run generate -- --brand <marke-a>
 npm run generate:layout
-npm run fetch -- --brand fieberbrunn
-npm run generate -- --brand fieberbrunn
-npm run fetch -- --brand saalfelden-leogang
-npm run generate -- --brand saalfelden-leogang
+npm run fetch -- --brand <marke-b>
+npm run generate -- --brand <marke-b>
+npm run fetch -- --brand <marke-c>
+npm run generate -- --brand <marke-c>
 npm run generate:textstyles
 ```
 
 `generate:textstyles` (ohne `--brand`) liest **immer alle** in `config/brands.js`
 hinterlegten Marken gemeinsam ein und erzeugt EINE gemeinsame Ausgabedatei mit
-Multi-Brand-Weichen (siehe unten) — dafuer muessen vorher alle drei
+Multi-Brand-Weichen (siehe unten) — dafuer muessen vorher alle
 `raw/<brand>.json` vorliegen (Brand-CSS pro Marke unabhaengig davon einzeln
 generierbar).
 
@@ -44,12 +44,11 @@ Falls kein Enterprise-Plan vorliegt: Variablen ueber `figma_get_variables`
 und `bin/fetch.js` ueberspringen:
 
 ```bash
-# raw/hol.json, raw/fieberbrunn.json, raw/saalfelden-leogang.json manuell mit
-# dem MCP-Export befuellen, dann:
-npm run generate -- --brand hol --in ./raw/hol.json
-npm run generate -- --brand fieberbrunn --in ./raw/fieberbrunn.json
-npm run generate -- --brand saalfelden-leogang --in ./raw/saalfelden-leogang.json
-npm run generate:layout -- --in ./raw/hol.json
+# je Marke eine raw/<brand>.json manuell mit dem MCP-Export befuellen, dann:
+npm run generate -- --brand <marke-a> --in ./raw/<marke-a>.json
+npm run generate -- --brand <marke-b> --in ./raw/<marke-b>.json
+npm run generate -- --brand <marke-c> --in ./raw/<marke-c>.json
+npm run generate:layout -- --in ./raw/<marke-a>.json
 npm run generate:textstyles
 ```
 
@@ -60,17 +59,20 @@ und figma-console-mcp-Export) transparent.
 
 | Datei | Inhalt |
 |---|---|
-| `<outDir>/CSSCustomProps.css` | Root: `@import` der vier Teildateien + Font-Family-Zuordnung (aus `config/brands.js`, nicht aus Figma) |
+| `<outDir>/CSSCustomProps.css` | Root: `@import` der fuenf Teildateien + Font-Family-Zuordnung (aus `config/brands.js`, nicht aus Figma) |
 | `<outDir>/CSSCustomProps/color.base.css` | `color/base` — flach, RGB |
 | `<outDir>/CSSCustomProps/color.map.css` | `color/map` — pro Mode (`light`/`dark`/`highlight`) eine Property |
 | `<outDir>/CSSCustomProps/size.base.css` | `size/base` — Basiswerte (`dimension/base`, `typo/base`) |
+| `<outDir>/CSSCustomProps/fontstyle.map.css` | `fontstyle/map` — Gewicht/Schnitt je Textstil-Mixin und Mode (`default`/`highlight`/`info`); wird von den generierten Textstil-Mixins als Sass-Default referenziert (siehe unten) |
 | `<outDir>/CSSCustomProps/size.map.css` | `size/map` — Gap/Padding/Fontsize pro Mode (`sd`/`ld`) eine Property; Lineheight dagegen EIN einzelner Wert ohne sd/ld-Suffix (siehe unten) |
 | `<layout.outFile>` | Markenunabhaengiger Merge-Layer. `color/map`: `light`/`dark` via native `light-dark()` in `:root` + der `--localColorScheme: false;`-Guard (fuer das Highlight-Mixin, siehe naechste Zeile); `size/map` ruft fuer Gap/Padding/Fontsize `mod.easy-clampMe()` + `mod.mixins-size-map-dimension()`/`mod.mixins-size-map-typo()` auf; Lineheight wird NICHT gemerged (bereits final aus dem Brand-Layer) |
 | `<layout.colorModeHighlightOutFile>` | NUR die `@mixin colorMode-highlight()`-Definition (Token-Liste aus `color/map` generiert) — muss manuell in `modules/_mixins.scss` eingefuegt/ersetzt werden, siehe unten |
 | `<layout.textstylesOutFile>` | `bin/generate-textstyles.js` — generische Basis (`config/textstyle-base.scss`, 1:1 uebernommen) + ein `@mixin` je `fontstyle/map`-Token (siehe unten) |
 
-`fontstyle/base` und `fontstyle/map` werden **nicht** generiert — siehe
-Abschnitt "Fontstyle" in `frontend-wiki/tokens-pipeline.md`.
+`fontstyle/base` wird **nicht** als eigene Datei generiert (reine Primitive,
+wird nur aufgeloest) — siehe Abschnitt "Fontstyle" in
+`frontend-wiki/tokens-pipeline.md`. `fontstyle/map` wird seit der
+Custom-Property-Umstellung pro Marke als `fontstyle.map.css` exportiert.
 
 ## Textstil-Mixins (`bin/generate-textstyles.js`)
 
@@ -91,17 +93,17 @@ Erzeugt aus `config/textstyle-base.scss` (generische Helper-Funktionen **+ zwei 
   font: font-text($weight, $style, $size, $lineHeight);
 }
 @mixin font-display($weight, $style, $size, $lineHeight) {
-  @include mixins.isInSite-blacklist(saalfelden-leogang) {
+  @include mixins.isInSite-blacklist(<site-x>) {
     font: font-display($weight, $style, $size, $lineHeight);
   }
-  @include mixins.isInSite-whitelist(saalfelden-leogang) {
-    font: font-display(400, normal, $size, $lineHeight); // Fjalla One liegt nur in 400 vor - kein Faux-Bold
+  @include mixins.isInSite-whitelist(<site-x>) {
+    font: font-display(400, normal, $size, $lineHeight); // Display-Schrift dieser Marke liegt nur in 400 vor - kein Faux-Bold
   }
 }
 
-// highlight: copy-default(500, normal)
-// info: copy-default(400, italic)
-@mixin copy-default($fontWidth: 400, $fontStyle: normal) {
+// highlight: copy-default(var(--fontstyle-map-highlight-copy-default-weight, 500), var(--fontstyle-map-highlight-copy-default-style, normal))
+// info: copy-default(var(--fontstyle-map-info-copy-default-weight, 400), var(--fontstyle-map-info-copy-default-style, italic))
+@mixin copy-default($fontWidth: var(--fontstyle-map-default-copy-default-weight, 400), $fontStyle: var(--fontstyle-map-default-copy-default-style, normal)) {
   @include font-text($fontWidth, $fontStyle, var(--size-map-article-copy-default-fontsize), var(--size-map-article-copy-default-lineheight));
 }
 ```
@@ -109,9 +111,9 @@ Erzeugt aus `config/textstyle-base.scss` (generische Helper-Funktionen **+ zwei 
 **Ableitungsregeln:**
 - Der obere Teil (Helper-Funktionen + Mixins) kommt unveraendert aus `config/textstyle-base.scss` — diese Datei manuell pflegen (z.B. bei neuen Helper-Funktionen oder weiterer Marken-Logik), nicht die generierte Ausgabedatei.
 - Mixin-Name = `fontstyle/map`-Pfad ohne `default/`-Praefix, `/` durch `-` ersetzt (`title/h1` -> `title-h1`).
-- `$fontWidth`/`$fontStyle`-Defaults = Gewicht/Schnitt des `default`-Mode-Werts (aufgeloest bis zur `fontstyle/base`-Primitive, z.B. `BrandonGrotesque/900` -> Weight 900, kein Italic).
+- `$fontWidth`/`$fontStyle`-Defaults = `var(--fontstyle-map-default-<mixin>-weight|-style, <Fallback>)` aus der marken-eigenen `fontstyle.map.css`. Der Fallback ist Gewicht/Schnitt des `default`-Mode-Werts der Source-of-Truth-Marke (aufgeloest bis zur `fontstyle/base`-Primitive, z.B. `<Family>/900` -> Weight 900, kein Italic) und greift nur, wenn die Custom Property zur Laufzeit fehlt.
 - `font-text()` vs. `font-display()` wird automatisch gewaehlt, indem die Font-Familie der Primitive gegen `config/brands.js` -> `fonts` **je Marke** abgeglichen wird.
-- **Aufruf per `@include`, nicht `font: ...()`** (Entscheidung 19.09.2026, siehe unten): Die generierten Textstil-Mixins rufen die gleichnamigen **Mixins** aus `config/textstyle-base.scss` auf (`@include font-display(...)`), nicht direkt die Funktionen. Dadurch greift markenspezifisches Verhalten (z.B. das erzwungene Gewicht 400 fuer Saalfelden Leogang bei `font-display`) automatisch, ohne dass der Generator selbst etwas davon wissen muss.
+- **Aufruf per `@include`, nicht `font: ...()`** (Entscheidung 19.09.2026, siehe unten): Die generierten Textstil-Mixins rufen die gleichnamigen **Mixins** aus `config/textstyle-base.scss` auf (`@include font-display(...)`), nicht direkt die Funktionen. Dadurch greift markenspezifisches Verhalten (z.B. ein fuer eine Marke erzwungenes Gewicht 400 bei `font-display`) automatisch, ohne dass der Generator selbst etwas davon wissen muss.
 - Fontsize/Lineheight-Custom-Properties werden ueber die Namenskonvention `article/<gleicher-pfad>/fontsize|lineheight` in `size/map` gesucht (z.B. `default/title/h1` -> `article/title/h1/fontsize`). Fehlt das Paar bei EINER Marke, wird das Mixin fuer ALLE Marken uebersprungen und auf der Konsole gemeldet (Marken-Sets sollten nach einem Struktur-Abgleich deckungsgleich sein).
 - Kommentarzeilen ueber jedem Mixin zeigen die Aufruf-Parameter fuer die uebrigen Modes (`highlight`, `info`) als Kopiervorlage fuer Call-Sites, die den Textstil ueberschreiben wollen.
 
@@ -119,24 +121,24 @@ Erzeugt aus `config/textstyle-base.scss` (generische Helper-Funktionen **+ zwei 
 
 ### Multi-Brand-Weichen (`@container style(--project-site: ...)`)
 
-Da alle vier Portale auf einer gemeinsamen Codebasis laufen, muss `_textstyles.generated.scss` **alle Marken in einer Datei** abbilden. Nutzen alle Marken dieselbe Font-**Funktion** (`font-text` vs. `font-display` — Gewicht/Schnitt spielen dabei bewusst keine Rolle, siehe Gruppierungslogik unten), wird ein schlichtes Mixin ohne Weiche auf dieser Ebene erzeugt (z.B. `copy-default`: alle drei Marken `font-text()`; `title-h1`: alle drei Marken `font-display()`, obwohl das Gewicht bei Saalfelden Leogang abweicht — das wird stattdessen bereits **innerhalb** des `font-display()`-Mixins selbst geloest, siehe oben). Unterscheidet sich die Funktion selbst zwischen Marken, wird pro Mixin zusaetzlich eine Weiche ueber das **projektseitige** (nicht generierte) Mixin `mixins.isInSite-whitelist`/`-blacklist` erzeugt, das auf `@container style(--project-site: <slug>)` prueft:
+Da alle Portale auf einer gemeinsamen Codebasis laufen, muss `_textstyles.generated.scss` **alle Marken in einer Datei** abbilden. Nutzen alle Marken dieselbe Font-**Funktion** (`font-text` vs. `font-display` — Gewicht/Schnitt spielen dabei bewusst keine Rolle, siehe Gruppierungslogik unten), wird ein schlichtes Mixin ohne Weiche auf dieser Ebene erzeugt (z.B. `copy-default`: alle Marken `font-text()`; `title-h1`: alle Marken `font-display()`, auch wenn das Gewicht bei einzelnen Marken abweicht — das loest sich ueber die marken-eigene `fontstyle.map.css`, siehe Gruppierungslogik unten). Unterscheidet sich die Funktion selbst zwischen Marken, wird pro Mixin zusaetzlich eine Weiche ueber das **projektseitige** (nicht generierte) Mixin `mixins.isInSite-whitelist`/`-blacklist` erzeugt, das auf `@container style(--project-site: <slug>)` prueft:
 
 ```scss
-@mixin title-h3($fontWidth: 700, $fontStyle: normal) {
-  @include mixins.isInSite-blacklist(saalfelden-leogang) {
+@mixin title-h3($fontWidth: var(--fontstyle-map-default-title-h3-weight, 700), $fontStyle: var(--fontstyle-map-default-title-h3-style, normal)) {
+  @include mixins.isInSite-blacklist(<site-x>) {
     @include font-display($fontWidth, $fontStyle, var(--size-map-article-title-h3-fontsize), var(--size-map-article-title-h3-lineheight));
   }
-  @include mixins.isInSite-whitelist(saalfelden-leogang) {
+  @include mixins.isInSite-whitelist(<site-x>) {
     @include font-text($fontWidth, $fontStyle, var(--size-map-article-title-h3-fontsize), var(--size-map-article-title-h3-lineheight));
   }
 }
 ```
 
-**Gruppierungslogik (vereinfacht, Entscheidung 04.09.2026):** Marken werden pro Mixin NUR nach der Font-**Funktion** (`font-text` vs. `font-display`) gruppiert — reine Gewichts-/Schnitt-Unterschiede innerhalb derselben Funktion lösen **keine** Weiche aus (z.B. `title-h1`: HoL/Fieberbrunn nutzen `font-display` mit Gewicht 900, Saalfelden Leogang ebenfalls `font-display`, aber mit Gewicht 400 — da die Funktion identisch ist, entsteht ein schlichtes Mixin ohne `@container`, `$fontWidth`/`$fontStyle` werden wie gewohnt durchgereicht, der Sass-Default kommt einheitlich von der Source-of-Truth-Marke `hol`). Die **größte** Funktions-Gruppe wird zur Default-/`isInSite-blacklist`-Gruppe, jede kleinere Gruppe bekommt einen eigenen `isInSite-whitelist`-Block — in **allen** Zweigen wird `$fontWidth`/`$fontStyle` unverändert durchgereicht (kein Literalwert-Sonderfall mehr).
+**Gruppierungslogik (vereinfacht, Entscheidung 04.09.2026):** Marken werden pro Mixin NUR nach der Font-**Funktion** (`font-text` vs. `font-display`) gruppiert — reine Gewichts-/Schnitt-Unterschiede innerhalb derselben Funktion lösen **keine** Weiche aus (z.B. `title-h1`: mehrere Marken nutzen `font-display` mit Gewicht 900, eine weitere ebenfalls `font-display`, aber mit Gewicht 400 — da die Funktion identisch ist, entsteht ein schlichtes Mixin ohne `@container`, `$fontWidth`/`$fontStyle` werden wie gewohnt durchgereicht. Der Sass-Default ist seit der Custom-Property-Umstellung keine markenuebergreifende Literalkonstante mehr, sondern `var(--fontstyle-map-default-<mixin>-weight|-style, <Fallback>)` — jede Marke bringt ihren eigenen Wert ueber ihre `fontstyle.map.css` mit, die CSS-Kaskade loest den Unterschied auf. Fuehrt ein `fontstyle/map`-Token in einem Mode auf keine aufloesbare `fontstyle/base`-Primitive, wird es uebersprungen und auf der Konsole als `WARNUNG - fehlende fontstyle/map Werte` gemeldet). Die **größte** Funktions-Gruppe wird zur Default-/`isInSite-blacklist`-Gruppe, jede kleinere Gruppe bekommt einen eigenen `isInSite-whitelist`-Block — in **allen** Zweigen wird `$fontWidth`/`$fontStyle` unverändert durchgereicht (kein Literalwert-Sonderfall mehr).
 
-`--project-site`-Werte je Marke stehen in `config/brands.js` unter `siteSlugs` (ein Array, da HoL und Saalbach Hinterglemm dasselbe CD teilen, aber zwei eigene Frontend-Sites/`--project-site`-Werte haben — beide werden als EINE Gruppe behandelt). Mehrere Standorte innerhalb einer Gruppe werden als Sass-Leerzeichenliste an `isInSite-whitelist`/`-blacklist` übergeben (`isInSite-whitelist(saalfelden-leogang bikepark)`, nicht komma-getrennt). Das Mixin `isInSite-whitelist`/`-blacklist` selbst wird **nicht** generiert — es muss projektseitig unter `modules/mixins.scss` vorhanden sein (siehe Abschnitt "Voraussetzungen im Zielprojekt").
+`--project-site`-Werte je Marke stehen in `config/brands.js` unter `siteSlugs` (ein Array, weil mehrere Frontend-Sites dasselbe CD teilen koennen, aber eigene `--project-site`-Werte haben — sie werden dann als EINE Gruppe behandelt). Mehrere Standorte innerhalb einer Gruppe werden als Sass-Leerzeichenliste an `isInSite-whitelist`/`-blacklist` übergeben (`isInSite-whitelist(<site-x> <site-y>)`, nicht komma-getrennt). Das Mixin `isInSite-whitelist`/`-blacklist` selbst wird **nicht** generiert — es muss projektseitig unter `modules/mixins.scss` vorhanden sein (siehe Abschnitt "Voraussetzungen im Zielprojekt").
 
-**Einzelmarken-Debug-Ausgabe:** `node bin/generate-textstyles.js --brand hol` erzeugt weiterhin eine Ausgabe **ohne** Weichen fuer nur eine Marke (`output/brand/<marke>/_textstyles.debug.scss`) — nuetzlich zum schnellen Vergleich, was eine einzelne Marke fuer sich isoliert ergeben wuerde, aber **nicht** die produktive Datei.
+**Einzelmarken-Debug-Ausgabe:** `node bin/generate-textstyles.js --brand <marke>` erzeugt weiterhin eine Ausgabe **ohne** Weichen fuer nur eine Marke (`output/brand/<marke>/_textstyles.debug.scss`) — nuetzlich zum schnellen Vergleich, was eine einzelne Marke fuer sich isoliert ergeben wuerde, aber **nicht** die produktive Datei.
 
 ## Lineheight — EIN Verhältnis (SD als Master), kein sd/ld-Clamp
 

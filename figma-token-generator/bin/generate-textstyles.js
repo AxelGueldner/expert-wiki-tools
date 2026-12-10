@@ -16,7 +16,7 @@
  * Usage:
  *   node bin/generate-textstyles.js
  *   node bin/generate-textstyles.js --out ./textstyles.scss
- *   node bin/generate-textstyles.js --brand hol   (Einzelmarken-Debug-Ausgabe,
+ *   node bin/generate-textstyles.js --brand <marke>   (Einzelmarken-Debug-Ausgabe,
  *     ohne Weichen - siehe buildTextstylesFile())
  */
 

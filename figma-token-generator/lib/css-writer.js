@@ -1,15 +1,20 @@
 /**
  * lib/css-writer.js
  *
- * Erzeugt den Inhalt der vier Brand-CSS-Dateien (Ebene 1) aus den
+ * Erzeugt den Inhalt der fuenf Brand-CSS-Dateien (Ebene 1) aus den
  * normalisierten Figma-Variablen. Regeln: siehe
  * frontend-wiki/tokens-pipeline.md Abschnitt "Ebene 1 - Brand-Layer".
  *
- * fontstyle/base und fontstyle/map werden bewusst NICHT verarbeitet - siehe
- * Abschnitt "Fontstyle" in derselben Doku.
+ * fontstyle/base wird weiterhin NICHT direkt exportiert (reine Primitive,
+ * siehe buildFontstyleMap() unten). fontstyle/map
+ * wird seit der Custom-Property-Umstellung (siehe buildFontstyleMap()) PRO
+ * MARKE als eigene Teildatei exportiert - vorher wurde die gesamte
+ * fontstyle/*-Familie bewusst uebersprungen, siehe Abschnitt "Fontstyle" in
+ * derselben Doku (jetzt ueberholt, Doku entsprechend aktualisiert).
  */
 
 const { isBlacklisted } = require("./blacklist");
+const { parseFontstyleBase, mixinNameFromSemantic } = require("./fontstyle-names");
 
 function kebab(figmaPath) {
   return figmaPath.trim().toLowerCase().replace(/\//g, "-");
@@ -144,7 +149,8 @@ function resolveNumericValue(variable, modeName, index, depth = 0) {
  * Geschwistertoken - erst exakt, dann Segment fuer Segment nach oben
  * wandernd. Deckt damit auch Faelle wie Listenelemente ab, die kein eigenes
  * Fontsize-Token haben, sondern die Fontsize der uebergeordneten Copy-
- * Familie mitverwenden (siehe tokens/hol.md "Listenelemente").
+ * Familie mitverwenden (siehe die Token-Dokumentation des Projekts,
+ * Abschnitt "Listenelemente").
  */
 function findFontsizeAncestor(basePath, sizeMapVarsByPath) {
   const segments = basePath.split("/");
@@ -491,6 +497,86 @@ function buildSizeMap(index, blacklist) {
   return { content: body, skipped, excluded, ratioWarnings };
 }
 
+/**
+ * fontstyle/map -> CSS Custom Properties (Gewicht/Schnitt je Textstil-Mixin
+ * und Mode, z.B. default/highlight/info) - analog zu color.map.css/
+ * size.map.css. Macht die bislang nur intern (als Sass-Literal von der
+ * Source-of-Truth-Marke) verwendeten Gewichts-/Schnitt-Werte pro MARKE als
+ * eigene Custom Property verfuegbar.
+ *
+ * Hintergrund (Team-Entscheidung, siehe frontend-wiki/tokens-pipeline.md
+ * Abschnitt "Fontstyle - Custom Properties"): die generierten Textstil-Mixins
+ * (lib/textstyle-writer.js) referenzieren als Sass-Default fuer
+ * $fontWidth/$fontStyle nun var(--fontstyle-map-...) statt eines einzigen,
+ * markenunabhaengigen Literalwerts - echte Gewichts-/Schnitt-Unterschiede
+ * zwischen Marken loesen sich dadurch automatisch ueber die normale
+ * CSS-Kaskade (jede Marke bringt ihre eigene CSSCustomProps.css mit), ohne
+ * dass der Generator dafuer mixin-seitig verzweigen (isInSite-...) oder von
+ * Hand gepflegte Sonderfaelle in config/textstyle-base.scss kennen muesste.
+ * Reine Font-FUNKTIONS-Unterschiede (font-text vs. font-display) loesen
+ * weiterhin eine echte isInSite-Weiche aus, siehe buildMultibrandTextstylesFile().
+ *
+ * Property-Namensschema: --fontstyle-map-<figma-mode>-<mixin-name>-weight /
+ * -style, z.B. "--fontstyle-map-default-title-h1-weight: 700;". <mixin-name>
+ * entspricht 1:1 dem in textstyle-writer.js erzeugten Mixin-Namen.
+ *
+ * Wie extractMixinData() in textstyle-writer.js wird nur die "default/"-
+ * Gruppe verarbeitet (einzige bislang in Figma gepflegte Gruppe fuer
+ * fontstyle/map).
+ *
+ * WICHTIG: bewusst OHNE Blacklist-Filterung (anders als color/base|map,
+ * size/base|map). extractMixinData() in textstyle-writer.js kennt fuer
+ * fontstyle/map keine Blacklist - die dort erzeugten Mixins referenzieren
+ * also IMMER alle "default/*"-Tokens. Wuerde hier zusaetzlich gefiltert,
+ * koennte ein (bislang nicht existierendes, aber theoretisch moegliches)
+ * Blacklist-Muster eine Custom Property ausschliessen, auf die ein Mixin
+ * trotzdem per var(...) verweist - ein stiller, schwer auffindbarer Bug. Die
+ * beiden Ausgaben muessen 1:1 deckungsgleich bleiben, `blacklist` wird daher
+ * nur aus API-Konsistenzgruenden mit den Schwester-Funktionen entgegengenommen,
+ * aber hier nicht angewendet.
+ */
+function buildFontstyleMap(index, _blacklist) {
+  const collection = index.collectionsByName.get("fontstyle/map");
+  const lines = [];
+  const skipped = [];
+  const excluded = [];
+  if (collection) {
+    const vars = orderedVarsForCollection(index, collection);
+    for (const v of vars) {
+      const semantic = semanticName(v, "fontstyle/map");
+      if (!/^default\//i.test(semantic)) continue; // siehe extractMixinData() in textstyle-writer.js
+      const mixinName = mixinNameFromSemantic(semantic);
+      for (const mode of collection.modes) {
+        const suffix = mode.name.toLowerCase();
+        const value = v.valuesByMode[mode.modeId];
+        const target = isAlias(value) ? index.varsById.get(value.id) : null;
+        const parsed = target ? parseFontstyleBase(target.name) : null;
+        if (!parsed) {
+          skipped.push(`${v.name} (${mode.name})`);
+          continue;
+        }
+        lines.push(`  --fontstyle-map-${suffix}-${mixinName}-weight: ${parsed.weight};`);
+        lines.push(`  --fontstyle-map-${suffix}-${mixinName}-style: ${parsed.italic ? "italic" : "normal"};`);
+      }
+      lines.push("");
+    }
+  }
+  const content = [
+    fileHeader(
+      "fontstyle.map",
+      "Gewicht/Schnitt je Textstil-Mixin und Mode (default/highlight/info) - wird von " +
+        "den generierten Textstil-Mixins (lib/textstyle-writer.js) als Sass-Default fuer " +
+        "$fontWidth/$fontStyle referenziert (var(...)) statt eines markenunabhaengigen " +
+        "Literalwerts, siehe frontend-wiki/tokens-pipeline.md."
+    ),
+    ":root {",
+    ...lines,
+    "}",
+    "",
+  ].join("\n");
+  return { content, skipped, excluded };
+}
+
 function buildRootFile(brandConfig) {
   const fontLines = Object.entries(brandConfig.fonts || {}).map(
     ([prop, value]) => `  ${prop}: "${value}";`
@@ -498,12 +584,13 @@ function buildRootFile(brandConfig) {
   return [
     fileHeader(
       "CSSCustomProps",
-      `Marken-Root fuer ${brandConfig.label || "(unbenannte Marke)"}. Fasst die vier Teildateien zusammen.`
+      `Marken-Root fuer ${brandConfig.label || "(unbenannte Marke)"}. Fasst die fuenf Teildateien zusammen.`
     ),
     '@import "CSSCustomProps/color.base.css";',
     '@import "CSSCustomProps/color.map.css";',
     '@import "CSSCustomProps/size.base.css";',
     '@import "CSSCustomProps/size.map.css";',
+    '@import "CSSCustomProps/fontstyle.map.css";',
     "",
     ":root {",
     "  /* fonts - NICHT aus Figma generiert, siehe config/brands.js */",
@@ -519,8 +606,8 @@ function buildRootFile(brandConfig) {
  * schliesst passende Tokens komplett von der Generierung aus (z.B. rein
  * organisatorische Figma-Gruppen ohne Frontend-Entsprechung wie
  * "gap/h-grid/*"). Gibt zusaetzlich Listen uebersprungener Fontstyle-
- * Collections, ausgeschlossener Blacklist-Tokens und unvollstaendiger
- * Mode-Werte zurueck (fuer die Konsole).
+ * Collections (nur noch fontstyle/base, siehe oben), ausgeschlossener
+ * Blacklist-Tokens und unvollstaendiger Mode-Werte zurueck (fuer die Konsole).
  */
 function buildBrandFiles(normalized, brandConfig, options = {}) {
   const blacklist = options.blacklist || [];
@@ -529,9 +616,10 @@ function buildBrandFiles(normalized, brandConfig, options = {}) {
   const colorMap = buildColorMap(index, blacklist);
   const sizeBase = buildSizeBase(index, blacklist);
   const sizeMap = buildSizeMap(index, blacklist);
+  const fontstyleMap = buildFontstyleMap(index, blacklist);
 
   const fontstyleCollections = normalized.collections
-    .filter((c) => c.name.startsWith("fontstyle/"))
+    .filter((c) => c.name.startsWith("fontstyle/") && c.name !== "fontstyle/map")
     .map((c) => c.name);
 
   return {
@@ -541,6 +629,7 @@ function buildBrandFiles(normalized, brandConfig, options = {}) {
       "CSSCustomProps/color.map.css": colorMap.content,
       "CSSCustomProps/size.base.css": sizeBase.content,
       "CSSCustomProps/size.map.css": sizeMap.content,
+      "CSSCustomProps/fontstyle.map.css": fontstyleMap.content,
     },
     warnings: {
       skippedFontstyleCollections: fontstyleCollections,
@@ -549,9 +638,11 @@ function buildBrandFiles(normalized, brandConfig, options = {}) {
         ...colorMap.excluded,
         ...sizeBase.excluded,
         ...sizeMap.excluded,
+        ...fontstyleMap.excluded,
       ],
       incompleteColorMapValues: colorMap.skipped,
       incompleteSizeMapValues: sizeMap.skipped,
+      incompleteFontstyleMapValues: fontstyleMap.skipped,
       unresolvedLineheightRatios: sizeMap.ratioWarnings,
     },
   };

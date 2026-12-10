@@ -8,8 +8,8 @@
  * frontend-wiki/tokens-pipeline.md "Generator-Konzept").
  *
  * Usage:
- *   node bin/generate.js --brand hol
- *   node bin/generate.js --brand hol --in ./raw/hol.json --out ../brand/hol
+ *   node bin/generate.js --brand <marke>
+ *   node bin/generate.js --brand <marke> --in ./raw/<marke>.json --out ../brand/<marke>
  */
 
 const fs = require("fs");
@@ -57,7 +57,7 @@ function main() {
   if (!fs.existsSync(inPath)) {
     console.error(
       `Eingabedatei nicht gefunden: ${inPath}\n` +
-        "Entweder zuerst 'npm run fetch -- --brand ' ausfuehren (Enterprise-Plan " +
+        `Entweder zuerst 'npm run fetch -- --brand ${brandKey}' ausfuehren (Enterprise-Plan ` +
         "REST API), oder eine ueber figma-console-mcp exportierte JSON-Datei " +
         "unter diesem Pfad ablegen bzw. --in <pfad> angeben."
     );
@@ -92,6 +92,11 @@ function main() {
   if (warnings.incompleteSizeMapValues.length) {
     console.warn(
       `WARNUNG - fehlende size/map Werte: ${warnings.incompleteSizeMapValues.join(", ")}`
+    );
+  }
+  if (warnings.incompleteFontstyleMapValues && warnings.incompleteFontstyleMapValues.length) {
+    console.warn(
+      `WARNUNG - fehlende fontstyle/map Werte (Gewicht/Schnitt): ${warnings.incompleteFontstyleMapValues.join(", ")}`
     );
   }
   if (warnings.unresolvedLineheightRatios.length) {

@@ -8,10 +8,22 @@
  *
  * WICHTIG - Grenzen der Automatisierung (siehe Doku):
  * - Es wird NUR "@include font-text(...)"/"@include font-display(...)"
- *   generiert (Family-Funktion, Weight, Style aus dem "default"-Mode,
- *   Fontsize/Lineheight als var()-Referenz) - siehe Entscheidung 19.09.2026
- *   unten (vorher: "font: font-text(...)" direkt mit der gleichnamigen
- *   FUNKTION statt dem MIXIN).
+ *   generiert (Family-Funktion als Font-FUNKTIONS-Weiche siehe unten, Weight/
+ *   Style aus dem "default"-Mode als var(--fontstyle-map-default-...)-Default-
+ *   Parameter - siehe css-writer.js buildFontstyleMap() und Team-Entscheidung
+ *   Dezember 2026 -, Fontsize/Lineheight als var()-Referenz) - siehe
+ *   Entscheidung 19.09.2026 unten (vorher: "font: font-text(...)" direkt mit
+ *   der gleichnamigen FUNKTION statt dem MIXIN).
+ * - Gewichts-/Schnitt-Unterschiede zwischen Marken (eine Marke setzt fuer
+ *   dieselbe Titel-Ebene 700, eine andere 900) muessen seit
+ *   der o.g. Umstellung NICHT mehr als Sonderfall im handgeschriebenen
+ *   config/textstyle-base.scss abgebildet werden - sie kommen automatisch
+ *   ueber die pro Marke generierte fontstyle.map.css. Echte, hartcodierte
+ *   Ausnahmen dort (eine Marke erzwingt IMMER Gewicht 400, weil ihre
+ *   Display-Schrift nur im Schnitt Regular existiert - siehe Kopfkommentar in
+ *   config/textstyle-base.scss) bleiben weiterhin noetig, wenn ein Browser-
+ *   Fallback (Faux-Bold) technisch verhindert werden soll, nicht nur ein
+ *   anderer Design-Wert gilt.
  * - Zusaetzliche, rein gestalterische CSS-Eigenschaften pro Mixin (z.B.
  *   "text-transform: uppercase;" bei title-h1 im Beispiel, oder Brand-
  *   abhaengige Unterschiede wie "text-transform" bei h2 zwischen den
@@ -29,10 +41,11 @@
  * (nicht zu verwechseln mit den gleichnamigen FUNKTIONEN) - diese kapseln
  * markenspezifisches Verhalten, das nicht allein durch den uebergebenen
  * $weight-Parameter abgebildet werden kann. Beispiel: `font-display()`
- * erzwingt fuer Saalfelden Leogang (via mixins.isInSite-whitelist) intern
- * IMMER Gewicht 400, unabhaengig vom uebergebenen $fontWidth - Fjalla One
- * liegt nur im Schnitt 400 vor, ein hoeherer Weight-Wert wuerde vom Browser
- * synthetisch nachgefettet (Faux-Bold). Die generierten Textstil-Mixins
+ * erzwingt fuer eine Marke (via mixins.isInSite-whitelist) intern IMMER
+ * Gewicht 400, unabhaengig vom uebergebenen $fontWidth - deren Display-
+ * Schrift liegt nur in diesem einen Schnitt vor, ein hoeherer Weight-Wert
+ * wuerde vom Browser synthetisch nachgefettet (Faux-Bold). Die generierten
+ * Textstil-Mixins
  * rufen deshalb `@include font-text(...)`/`@include font-display(...)` auf
  * (die MIXINS), nicht mehr `font: font-text(...)`/`font: font-display(...)`
  * (die FUNKTIONEN direkt) - dadurch greift diese Markenlogik automatisch,
@@ -43,21 +56,9 @@
 const fs = require("fs");
 const path = require("path");
 const { buildIndex, cssBaseName, semanticName, orderedVarsForCollection } = require("./css-writer");
+const { parseFontstyleBase, mixinNameFromSemantic } = require("./fontstyle-names");
 
 const TEXTSTYLE_BASE_PATH = path.join(__dirname, "..", "config", "textstyle-base.scss");
-
-/**
- * Parsed einen fontstyle/base-Primitivnamen wie
- * "fontstyle/base/BrandonGrotesque/900i" (oder ohne Praefix
- * "BrandonGrotesque/900i") in { family: "BrandonGrotesque", weight: 900,
- * italic: true }.
- */
-function parseFontstyleBase(name) {
-  const semantic = name.replace(/^fontstyle\/base\//i, "").trim();
-  const m = /^([A-Za-z0-9 ]+)\/(\d+)(i)?$/.exec(semantic);
-  if (!m) return null;
-  return { family: m[1], weight: parseInt(m[2], 10), italic: !!m[3] };
-}
 
 function normalizeFamily(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -65,8 +66,8 @@ function normalizeFamily(name) {
 
 /**
  * Prueft, ob eine Marke --font-text und --font-display auf dieselbe
- * Schriftfamilie konfiguriert hat (z.B. MTB World Series, Epic Bikepark
- * Leogang: beide Rollen nutzen Inter bzw. Montserrat). Fuer eine solche
+ * Schriftfamilie konfiguriert hat (beide Rollen verweisen auf dieselbe
+ * Schrift, die Marke hat also keine eigene Display-Schrift). Fuer eine solche
  * Marke liefern font-text() und font-display() denselben CSS-Wert (siehe
  * config/textstyle-base.scss) - resolveFontFunction() wuerde hier abhaengig
  * von der zufaelligen Objekt-Reihenfolge in config/brands.js willkuerlich
@@ -82,7 +83,7 @@ function brandFontFunctionsAmbiguous(brandConfig) {
 }
 
 /**
- * Ordnet eine Font-Familie (aus fontstyle/base, z.B. "BrandonGrotesque")
+ * Ordnet eine Font-Familie (aus fontstyle/base, z.B. "Inter")
  * einer der beiden Helper-Funktionen zu, indem sie gegen die in
  * config/brands.js hinterlegten Font-Family-Strings (--font-text /
  * --font-display) abgeglichen wird. Gibt null zurueck, wenn keine
@@ -98,11 +99,6 @@ function resolveFontFunction(family, brandConfig) {
     }
   }
   return null;
-}
-
-function mixinNameFromSemantic(semantic) {
-  // "default/title/h1" -> "title/h1" -> "title-h1"
-  return semantic.replace(/^default\//i, "").replace(/\//g, "-");
 }
 
 function findSizeMapVar(sizeMapVarsByPath, semanticRest, property) {
@@ -177,6 +173,15 @@ function extractMixinData(normalized, brandConfig) {
     const lineheightCssVar = cssBaseName(lineheightVar, "size/map");
     const defaultStyle = parsed.italic ? "italic" : "normal";
 
+    // Kopiervorlagen fuer Call-Sites, die den Textstil punktuell auf einen
+    // anderen Mode (highlight/info) umschalten wollen - referenzieren die
+    // CSS Custom Properties aus fontstyle.map.css (siehe css-writer.js
+    // buildFontstyleMap()) statt eines Literalwerts, damit der Kommentar fuer
+    // JEDE Marke korrekt bleibt (nicht nur fuer die Marke, aus der er
+    // generiert wurde). Der var()-Fallback (zweites Argument) ist der fuer
+    // DIESE Marke aufgeloeste Wert - siehe Kommentar an defaultWeight/
+    // defaultStyle in buildMultibrandTextstylesFile() fuer die Begruendung
+    // (CSS-Sicherheitsnetz, falls die Custom Property zur Laufzeit mal fehlt).
     const modeComments = otherModes
       .map((mode) => {
         const val = v.valuesByMode[mode.modeId];
@@ -184,7 +189,12 @@ function extractMixinData(normalized, brandConfig) {
           val && val.type === "VARIABLE_ALIAS" ? index.varsById.get(val.id) : null;
         const p = target ? parseFontstyleBase(target.name) : null;
         if (!p) return null;
-        return `  // ${mode.name}: ${mixinName}(${p.weight}, ${p.italic ? "italic" : "normal"})`;
+        const modeSuffix = mode.name.toLowerCase();
+        const pStyle = p.italic ? "italic" : "normal";
+        return (
+          `  // ${mode.name}: ${mixinName}(var(--fontstyle-map-${modeSuffix}-${mixinName}-weight, ${p.weight}), ` +
+          `var(--fontstyle-map-${modeSuffix}-${mixinName}-style, ${pStyle}))`
+        );
       })
       .filter(Boolean)
       .join("\n");
@@ -219,7 +229,7 @@ function buildTextstylesFile(normalized, brandConfig) {
       ? `  // WARNUNG: Font-Familie "${data.unresolvedFamilyName}" keinem --font-text/--font-display in config/brands.js zugeordnet - font-text() als Fallback verwendet.\n`
       : "";
     mixins.push(
-      `${data.modeComments ? data.modeComments + "\n" : ""}${fontFnComment}@mixin ${mixinName}($fontWidth: ${data.weight}, $fontStyle: ${data.style}) {\n` +
+      `${data.modeComments ? data.modeComments + "\n" : ""}${fontFnComment}@mixin ${mixinName}($fontWidth: var(--fontstyle-map-default-${mixinName}-weight, ${data.weight}), $fontStyle: var(--fontstyle-map-default-${mixinName}-style, ${data.style})) {\n` +
         `  @include ${data.fn}($fontWidth, $fontStyle, var(--${data.fontsizeCssVar}), var(--${data.lineheightCssVar}));\n` +
         `}`
     );
@@ -250,24 +260,37 @@ function buildTextstylesFile(normalized, brandConfig) {
  * @container style(--project-site: ...)-Weichen (via mixins.isInSite-
  * whitelist/-blacklist) NUR dort, wo sich die Font-FUNKTION (font-text vs.
  * font-display) zwischen den Marken unterscheidet - reine Gewichts-/
- * Schnitt-Unterschiede innerhalb derselben Funktion loesen bewusst KEINE
- * Weiche aus (Team-Entscheidung 04.09.2026: das waere unnoetige Tiefenanalyse
- * fuer eine SCSS-Datei, die ohnehin nur EINEN Default-Parameter je Mixin
- * exponieren kann - der Sass-Default wird einheitlich von der
- * Source-of-Truth-Marke uebernommen). Wo alle Marken dieselbe Funktion
- * nutzen, wird ein einfaches, weichenfreies Mixin erzeugt (kein unnoetiger
- * @container-Overhead).
+ * Schnitt-Unterschiede innerhalb derselben Funktion loesen KEINE isInSite-
+ * Weiche (mehr) aus. Das war bis 04.09.2026 noetig, weil die Mixins einen
+ * einzigen Literal-Default exponierten (einheitlich von der
+ * Source-of-Truth-Marke uebernommen, echte Abweichungen anderer Marken also
+ * STILLSCHWEIGEND ignoriert) - seit der Custom-Property-Umstellung (siehe
+ * css-writer.js buildFontstyleMap(), Team-Entscheidung Dezember 2026)
+ * referenziert der Sass-Default stattdessen var(--fontstyle-map-..., <Fallback>),
+ * die JEDE Marke ueber ihre eigene CSSCustomProps.css mit dem fuer SIE
+ * korrekten Gewicht/Schnitt befuellt - die CSS-Kaskade loest den Unterschied
+ * also automatisch, ohne Generator- oder Mixin-seitige Sonderbehandlung. Das
+ * zweite var()-Argument ist ein reines CSS-Sicherheitsnetz (Team-Praxis,
+ * per Hand bestaetigt Dezember 2026): faellt die Custom Property zur Laufzeit
+ * aus (z.B. fehlender @import), greift der Literalwert der
+ * Source-of-Truth-Marke statt eines ungueltigen Werts - identisch zum
+ * Sass-Default vor dieser Umstellung. Wo alle Marken dieselbe Font-FUNKTION
+ * nutzen, wird weiterhin ein einfaches, weichenfreies Mixin erzeugt (kein
+ * unnoetiger @container-Overhead).
  *
  * @param {Array<{key: string, normalized: object, config: object}>} brandEntries
  *   Ein Eintrag je Marke: key = brands.js-Schluessel, normalized = normalisierte
  *   Figma-Variablendaten, config = der zugehoerige brands.js-Eintrag (inkl.
  *   `siteSlugs`).
  * @param {{ sourceOfTruthKey?: string }} [options] - `sourceOfTruthKey`
- *   (default "hol") bestimmt, aus welcher Marke der Sass-Default
- *   ($fontWidth/$fontStyle) je Mixin uebernommen wird.
+ *   (ohne Angabe: der erste Eintrag aus brandEntries) bestimmt nicht mehr
+ *   den eigentlichen Gewichts-/
+ *   Schnitt-DEFAULT (der kommt jetzt pro Marke aus fontstyle.map.css), wohl
+ *   aber den var()-FALLBACK-Wert (zweites Argument, s.o.) sowie die Marke,
+ *   aus der die Kopiervorlagen-Kommentare (modeComments) uebernommen werden.
  */
 function buildMultibrandTextstylesFile(brandEntries, options = {}) {
-  const sourceOfTruthKey = options.sourceOfTruthKey || "hol";
+  const sourceOfTruthKey = options.sourceOfTruthKey;
   const perBrand = brandEntries.map(({ key, normalized, config }) => ({
     key,
     config,
@@ -321,13 +344,22 @@ function buildMultibrandTextstylesFile(brandEntries, options = {}) {
     }
     const { fontsizeCssVar, lineheightCssVar } = perBrandData[0].data;
 
-    // Sass-Default ($fontWidth/$fontStyle) kommt einheitlich von der
-    // Source-of-Truth-Marke (Default: HoL) - unabhaengig davon, ob andere
-    // Marken fuer dasselbe Mixin ein anderes Gewicht/Schnitt hinterlegt haben.
+    // Sass-Default ($fontWidth/$fontStyle) referenziert die von
+    // css-writer.js (buildFontstyleMap()) pro Marke erzeugte CSS Custom
+    // Property - JEDE Marke bringt darueber ihr eigenes, korrektes
+    // Gewicht/Schnitt mit (CSS-Kaskade), keine Sonderbehandlung je Marke mehr
+    // noetig. Zweites var()-Argument ist ein reines CSS-Sicherheitsnetz
+    // (Team-Praxis, bestaetigt per Hand-Test Dezember 2026): falls
+    // fontstyle.map.css in einem Kontext mal fehlt (z.B. Build-Fehler,
+    // fehlender @import), faellt der Mixin-Aufruf nicht auf einen ungueltigen
+    // Wert zurueck, sondern auf den Literalwert der Source-of-Truth-Marke -
+    // identisch zum Sass-Default vor dieser Umstellung. sourceEntry liefert
+    // sowohl diesen Fallback-Wert als auch die Kopiervorlagen-Kommentare
+    // (modeComments).
     const sourceEntry =
       perBrandData.find((p) => p.key === sourceOfTruthKey) || perBrandData[0];
-    const defaultWeight = sourceEntry.data.weight;
-    const defaultStyle = sourceEntry.data.style;
+    const defaultWeight = `var(--fontstyle-map-default-${mixinName}-weight, ${sourceEntry.data.weight})`;
+    const defaultStyle = `var(--fontstyle-map-default-${mixinName}-style, ${sourceEntry.data.style})`;
 
     // Gruppieren NUR nach Font-Funktion (font-text/font-display) - Gewichts-/
     // Schnitt-Unterschiede innerhalb derselben Funktion werden ignoriert.
@@ -389,8 +421,8 @@ function buildMultibrandTextstylesFile(brandEntries, options = {}) {
     if (groups.length === 1) {
       // Keine Funktions-Unterschiede - schlichtes Mixin ohne Weichen.
       // @include statt "font: ...()" - siehe Datei-Kopfkommentar (19.09.2026):
-      // markenspezifisches Verhalten (z.B. erzwungenes Gewicht 400 fuer
-      // Saalfelden Leogang bei font-display) steckt im Mixin selbst.
+      // markenspezifisches Verhalten (z.B. ein fuer eine Marke erzwungenes
+      // Gewicht 400 bei font-display) steckt im Mixin selbst.
       mixins.push(
         `${modeComments ? modeComments + "\n" : ""}${fontFnComment}@mixin ${mixinName}($fontWidth: ${defaultWeight}, $fontStyle: ${defaultStyle}) {\n` +
           `  @include ${groups[0].fn}($fontWidth, $fontStyle, var(--${fontsizeCssVar}), var(--${lineheightCssVar}));\n` +
@@ -407,7 +439,7 @@ function buildMultibrandTextstylesFile(brandEntries, options = {}) {
     const otherSitesFlat = otherGroups.flatMap((g) => g.sites);
 
     // Sass-Leerzeichen-Liste (space-separated list), wie vom Team bestaetigt:
-    // `isInSite-whitelist(saalfelden-leogang bikepark)` statt Komma-Liste -
+    // `isInSite-whitelist(<site-a> <site-b>)` statt Komma-Liste -
     // bei genau einem Standort ist das ohnehin identisch zum bare Identifier.
     const siteList = (sites) => sites.join(" ");
 
@@ -441,10 +473,15 @@ function buildMultibrandTextstylesFile(brandEntries, options = {}) {
     "  nicht von Hand editieren. Enthaelt @container style(--project-site: ...)-Weichen",
     "  (via mixins.isInSite-whitelist/-blacklist, projektseitig in modules/mixins.scss",
     "  definiert) NUR dort, wo sich die Font-FUNKTION (font-text/font-display)",
-    "  zwischen den Marken unterscheidet - reine Gewichts-/Schnitt-Unterschiede",
-    "  loesen bewusst keine Weiche aus (der Sass-Default kommt einheitlich von der",
-    "  Source-of-Truth-Marke). Siehe frontend-wiki/tokens-pipeline.md Abschnitt",
-    "  'Textstil-Mixins - Multi-Brand-Weichen'.",
+    "  zwischen den Marken unterscheidet. Gewicht/Schnitt ($fontWidth/$fontStyle)",
+    "  sind PRO MARKE korrekt: der Sass-Default referenziert",
+    "  var(--fontstyle-map-default-<mixin>-weight/-style, <Fallback>) aus der",
+    "  jeweiligen Marken-CSSCustomProps.css (siehe css-writer.js",
+    "  buildFontstyleMap()) - Unterschiede loesen sich ueber die CSS-Kaskade auf,",
+    "  ohne eigene isInSite-Weiche. Das zweite var()-Argument ist ein reines",
+    "  CSS-Sicherheitsnetz (Literalwert der Source-of-Truth-Marke, greift nur bei",
+    "  fehlender Custom Property). Siehe frontend-wiki/tokens-pipeline.md",
+    "  Abschnitt 'Textstil-Mixins - Multi-Brand-Weichen'.",
     "",
     "  Oberer Teil (Helper-Funktionen font-text()/font-display()/font-icomoon()) wird 1:1 aus",
     "  config/textstyle-base.scss uebernommen - diese Datei manuell pflegen, nicht diese hier.",

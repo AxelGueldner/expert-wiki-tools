@@ -42,8 +42,8 @@ const { isBlacklisted } = require("./blacklist");
  * WICHTIG (Bug-Report 12.11.2026): `index` muss hier der ueber
  * buildMergedColorMapIndex() erzeugte, MARKENUEBERGREIFENDE Index sein, NICHT
  * nur der Index der Source-of-Truth-Marke - einzelne Marken fuehren
- * zusaetzliche, nur dort existierende color/map-Tokens (z.B. die zweifarbige
- * Headline `default/h1` bei Saalfelden Leogang). Mit nur einer Marke als
+ * zusaetzliche, nur dort existierende color/map-Tokens (z.B. eine zweifarbige
+ * Headline `default/h1`, die es nur in einer Marke gibt). Mit nur einer Marke als
  * Quelle wurden solche Tokens zuvor stillschweigend aus dieser Datei (und
  * aus buildColorModeHighlightMixin()) ausgeschlossen, obwohl der Brand-Layer
  * (Ebene 1, siehe css-writer.js) sie pro Marke korrekt erzeugt hatte - die
